@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { api, errorMessage, saveSession } from "../lib/api";
 
 export default function SignupPage() {
   const [form, setForm] = useState({ email: "", password: "", role: "user", staffToken: "", skills: "" });
@@ -19,25 +20,18 @@ export default function SignupPage() {
         password: form.password,
         role: form.role,
         ...(form.role !== "user" && { staffToken: form.staffToken }),
-        ...(form.role === "moderator" && { 
-          skills: form.skills.split(",").map(s => s.trim()).filter(Boolean) 
-        })
+        ...(form.role === "moderator" && {
+          skills: form.skills.split(",").map((s) => s.trim()).filter(Boolean),
+        }),
       };
 
-      const res = await fetch(`${import.meta.env.VITE_SERVER_URL}/auth/signup`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const { ok, data } = await api("/auth/signup", { method: "POST", body: payload });
 
-      const data = await res.json();
-
-      if (res.ok) {
-        localStorage.setItem("token", data.token);
-        localStorage.setItem("user", JSON.stringify(data.user));
+      if (ok) {
+        saveSession(data.token, data.user);
         navigate("/");
       } else {
-        alert(data.error || "Signup payload validation failed.");
+        alert(errorMessage(data, "Signup payload validation failed."));
       }
     } catch (err) {
       alert("Something went wrong creating user account module.");
@@ -70,15 +64,16 @@ export default function SignupPage() {
             className="input input-bordered w-full"
             value={form.password}
             onChange={handleChange}
+            minLength={8}
             required
           />
 
           <div className="form-control">
             <label className="label"><span className="label-text font-bold text-xs uppercase opacity-70">Identity Matrix Role Assignment</span></label>
             <select name="role" className="select select-bordered w-full" value={form.role} onChange={handleChange}>
-              <option value="user">Standard End-User Identity</option>
-              <option value="moderator">Staff Triage Engineer (Moderator)</option>
-              <option value="admin">Global Root System Administrator</option>
+              <option value="user">User</option>
+              <option value="moderator">Staff Engineer Moderator</option>
+              <option value="admin">Administrator</option>
             </select>
           </div>
 

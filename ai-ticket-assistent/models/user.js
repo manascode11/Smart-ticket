@@ -1,39 +1,31 @@
-// // import mongoose from "mongoose";
-
-// // const userSchema = new mongoose.Schema({
-// //   email: { type: String, required: true, unique: true },
-// //   password: { type: String, required: true },
-// //   role: { type: String, default: "user", enum: ["user", "moderator", "admin"] },
-// //   skills: [String],
-// //   createdAt: { type: Date, default: Date.now },
-// // });
-
-// // export default mongoose.model("User", userSchema);
-// import mongoose from "mongoose";
-
-// const userSchema = new mongoose.Schema({
-//   email: { type: String, required: true, unique: true },
-//   password: { type: String, required: true },
-//   role: { 
-//     type: String, 
-//     enum: ["user", "moderator", "admin"], 
-//     default: "user" 
-//   },
-//   skills: [String] 
-// });
-
-// export default mongoose.model("User", userSchema);
 import mongoose from "mongoose";
 
-const userSchema = new mongoose.Schema({
-  email: { type: String, required: true, unique: true },
-  password: { type: String, required: true },
-  role: { 
-    type: String, 
-    enum: ["user", "moderator", "admin"], 
-    default: "user" 
+const userSchema = new mongoose.Schema(
+  {
+    name: { type: String, trim: true, maxlength: 80 },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    password: { type: String, required: true, select: false },
+    role: {
+      type: String,
+      enum: ["user", "moderator", "admin"],
+      default: "user",
+    },
+    skills: { type: [String], default: [] },
+    tokenVersion: { type: Number, default: 0, select: false },
   },
-  skills: { type: [String], default: [] }
+  { timestamps: true }
+);
+
+userSchema.index({ role: 1 });
+
+userSchema.set("toJSON", {
+  transform: (doc, ret) => {
+    delete ret.password;
+    delete ret.tokenVersion;
+    delete ret.__v;
+    return ret;
+  },
 });
+
 const User = mongoose.model("User", userSchema);
 export default User;

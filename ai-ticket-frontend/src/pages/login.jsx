@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { api, errorMessage, saveSession } from "../lib/api";
 
 export default function LoginPage() {
   const [form, setForm] = useState({ email: "", password: "" });
@@ -14,20 +15,13 @@ export default function LoginPage() {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await fetch(`${import.meta.env.VITE_SERVER_URL}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
-      });
+      const { ok, data } = await api("/auth/login", { method: "POST", body: form });
 
-      const data = await res.json();
-
-      if (res.ok) {
-        localStorage.setItem("token", data.token);
-        localStorage.setItem("user", JSON.stringify(data.user));
+      if (ok) {
+        saveSession(data.token, data.user);
         navigate("/");
       } else {
-        alert(data.error || "Invalid credential alignment parameters.");
+        alert(errorMessage(data, "Invalid credential alignment parameters."));
       }
     } catch (err) {
       alert("Something went wrong logging in.");

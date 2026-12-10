@@ -48,7 +48,7 @@ export default function App() {
           <Route
             path="/admin"
             element={
-              <CheckAuth protected={true}>
+              <CheckAuth protected={true} roles={["admin"]}>
                 <AdminPanel />
               </CheckAuth>
             }

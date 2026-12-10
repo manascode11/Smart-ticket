@@ -1,34 +1,33 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, errorMessage, getUser } from "../lib/api";
 
 export default function AdminPanel() {
   const [users, setUsers] = useState([]);
-  const [filteredUsers, setFilteredUsers] = useState([]);
   const [editingUser, setEditingUser] = useState(null);
   const [formData, setFormData] = useState({ role: "", skills: "" });
   const [searchQuery, setSearchQuery] = useState("");
 
-  const token = localStorage.getItem("token");
-
-  useEffect(() => {
-    fetchUsers();
-  }, []);
-
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     try {
-      const res = await fetch(`${import.meta.env.VITE_SERVER_URL}/auth/users`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (res.ok) {
+      const { ok, data } = await api("/auth/users");
+      if (ok) {
         setUsers(data);
-        setFilteredUsers(data);
       } else {
-        console.error(data.error);
+        console.error(errorMessage(data, "Failed to fetch users"));
       }
     } catch (err) {
       console.error("Error fetching users", err);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
+
+  const filteredUsers = useMemo(() => {
+    const query = searchQuery.toLowerCase();
+    return users.filter((user) => user.email.toLowerCase().includes(query));
+  }, [users, searchQuery]);
 
   const handleEditClick = (user) => {
     setEditingUser(user.email);
@@ -40,27 +39,21 @@ export default function AdminPanel() {
 
   const handleUpdate = async () => {
     try {
-      const res = await fetch(`${import.meta.env.VITE_SERVER_URL}/auth/update-user`, {
+      const { ok, data } = await api("/auth/update-user", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
+        body: {
           email: editingUser,
           role: formData.role,
           skills: formData.skills.split(",").map((s) => s.trim()).filter(Boolean),
-        }),
+        },
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || "Failed to update user parameters.");
+      if (!ok) {
+        alert(errorMessage(data, "Failed to update user parameters."));
         return;
       }
 
-      // 💡 Sync client localStorage if the admin edited their own role profile mid-session
-      const currentLoggedUser = JSON.parse(localStorage.getItem("user"));
+      const currentLoggedUser = getUser();
       if (currentLoggedUser && currentLoggedUser.email === editingUser) {
         currentLoggedUser.role = formData.role;
         localStorage.setItem("user", JSON.stringify(currentLoggedUser));
@@ -75,9 +68,7 @@ export default function AdminPanel() {
   };
 
   const handleSearch = (e) => {
-    const query = e.target.value.toLowerCase();
-    setSearchQuery(query);
-    setFilteredUsers(users.filter((user) => user.email.toLowerCase().includes(query)));
+    setSearchQuery(e.target.value);
   };
 
   return (

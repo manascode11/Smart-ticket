@@ -1,30 +1,49 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { api, errorMessage, getUser } from "../lib/api";
+
+const isProcessing = (ticket) => {
+  if (["RESOLVED", "CLOSED"].includes(ticket.status)) return false;
+  return ticket.aiStatus === "PENDING" || (ticket.aiStatus === "COMPLETED" && !ticket.assignedTo);
+};
 
 export default function Tickets() {
   const [form, setForm] = useState({ title: "", description: "" });
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  const token = localStorage.getItem("token");
+  const canCreate = getUser()?.role === "user";
 
-  const fetchTickets = async () => {
+  const fetchTickets = useCallback(async () => {
     try {
-      const res = await fetch(`${import.meta.env.VITE_SERVER_URL}/tickets`, {
-        headers: { Authorization: `Bearer ${token}` },
-        method: "GET",
-      });
-      const data = await res.json();
-      // Safely handle if the backend returns the array directly or wrapped in an object
-      setTickets(Array.isArray(data) ? data : data.tickets || []);
+      const { ok, data } = await api("/tickets?limit=50");
+      if (ok) {
+        setTickets(Array.isArray(data) ? data : data?.tickets || []);
+      }
     } catch (err) {
       console.error("Failed to fetch tickets:", err);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchTickets();
-  }, []);
+  }, [fetchTickets]);
+
+  const hasProcessing = tickets.some(isProcessing);
+
+  useEffect(() => {
+    if (!hasProcessing) return;
+    let attempts = 0;
+    const timer = setInterval(() => {
+      attempts += 1;
+      if (attempts > 20) {
+        clearInterval(timer);
+        return;
+      }
+      fetchTickets();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [hasProcessing, fetchTickets]);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -34,28 +53,18 @@ export default function Tickets() {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await fetch(`${import.meta.env.VITE_SERVER_URL}/tickets`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(form),
-      });
+      const { ok, data } = await api("/tickets", { method: "POST", body: form });
 
-      const data = await res.json();
-
-      if (res.ok) {
+      if (ok) {
         setForm({ title: "", description: "" });
-        
-        // If your backend responds with { ticket: ... }
+
         if (data.ticket) {
           setTickets((prevTickets) => [data.ticket, ...prevTickets]);
         } else {
           fetchTickets();
         }
       } else {
-        alert(data.error || data.message || "Ticket creation failed");
+        alert(errorMessage(data, "Ticket creation failed"));
       }
     } catch (err) {
       alert("Error creating ticket");
@@ -75,33 +84,37 @@ export default function Tickets() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-10">
-      <div className="card bg-base-100 border border-base-200 shadow-xl p-6">
-        <h2 className="card-title text-xl font-bold border-b pb-2 mb-4 text-primary">➕ Create New Support Issue</h2>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <input
-            name="title"
-            value={form.title}
-            onChange={handleChange}
-            placeholder="Ticket Title (e.g., Redis Cache Stampede)"
-            className="input input-bordered w-full"
-            required
-          />
-          <textarea
-            name="description"
-            value={form.description}
-            onChange={handleChange}
-            placeholder="Provide a detailed log output or architectural description..."
-            className="textarea textarea-bordered w-full h-24"
-            required
-          />
-          <button className="btn btn-primary w-full sm:w-auto" type="submit" disabled={loading}>
-            {loading ? "Analyzing system telemetry..." : "Submit Ticket to Triage Loop"}
-          </button>
-        </form>
-      </div>
+      {canCreate && (
+        <div className="card bg-base-100 border border-base-200 shadow-xl p-6">
+          <h2 className="card-title text-xl font-bold border-b pb-2 mb-4 text-primary">Create New Ticket</h2>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <input
+              name="title"
+              value={form.title}
+              onChange={handleChange}
+              placeholder="Ticket Title "
+              className="input input-bordered w-full"
+              minLength={3}
+              required
+            />
+            <textarea
+              name="description"
+              value={form.description}
+              onChange={handleChange}
+              placeholder="Provide a detailed description"
+              className="textarea textarea-bordered w-full h-24"
+              minLength={10}
+              required
+            />
+            <button className="btn btn-primary w-full sm:w-auto" type="submit" disabled={loading}>
+              {loading ? "Analyzing system telemetry..." : "Submit Ticket "}
+            </button>
+          </form>
+        </div>
+      )}
 
       <div className="space-y-4">
-        <h2 className="text-xl font-extrabold tracking-tight text-neutral-content">📋 System Incidents</h2>
+        <h2 className="text-xl font-extrabold tracking-tight text-neutral-content">Previous Tickets</h2>
         <div className="grid md:grid-cols-2 gap-4">
           {tickets.map((ticket) => (
             <Link
@@ -123,13 +136,13 @@ export default function Tickets() {
             </Link>
           ))}
         </div>
-        
+
         {tickets.length === 0 && (
           <p className="text-center text-sm text-gray-500 bg-base-100 p-8 rounded-xl border border-dashed border-base-200">
-            No system logs or telemetry issues registered in the queue database yet.
+            No previous tickets found.
           </p>
         )}
       </div>
     </div>
-  ); 
+  );
 }
